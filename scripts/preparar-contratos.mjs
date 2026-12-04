@@ -10,6 +10,8 @@ if (process.env.VERCEL_ENV === "production") {
   try {
     const migration = await readFile(new URL("./crear-tabla-contratos.sql", import.meta.url), "utf8");
     await prisma.$executeRawUnsafe(migration);
+    const avisos = await readFile(new URL("./programar-push.sql", import.meta.url), "utf8");
+    await prisma.$executeRawUnsafe(avisos);
     const entidad = { id: true, name: true };
     await prisma.contract.findMany({
       take: 1,

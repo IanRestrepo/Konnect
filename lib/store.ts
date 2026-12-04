@@ -7,7 +7,7 @@ import { piezaLabel } from "@/lib/socials";
 import { MARGEN_AGENCIA } from "@/lib/pricing";
 import { CATEGORIAS_INICIALES } from "@/lib/labels";
 import { hasPermission } from "@/lib/permissions";
-import { enviarPush, type AvisoPush } from "@/lib/push";
+import { enviarPush, pushDisponible, type AvisoPush } from "@/lib/push";
 import type {
   Announcement,
   BankingAccount,
@@ -4380,16 +4380,17 @@ export async function removePushSubscription(endpoint: string): Promise<void> {
 }
 
 /** Manda un push a todos los dispositivos de esas cuentas y limpia los muertos. */
-async function empujar(userIds: string[], aviso: AvisoPush): Promise<void> {
-  if (userIds.length === 0) return;
+async function empujar(userIds: string[], aviso: AvisoPush): Promise<boolean> {
+  if (userIds.length === 0) return true;
   const subs = await prisma.pushSubscription.findMany({
-    where: { userId: { in: userIds } },
+    where: { userId: { in: userIds }, user: { active: true } },
     select: { endpoint: true, p256dh: true, auth: true },
   });
-  const muertas = await enviarPush(subs, aviso);
+  const { muertas, reintentar } = await enviarPush(subs, aviso);
   if (muertas.length) {
     await prisma.pushSubscription.deleteMany({ where: { endpoint: { in: muertas } } });
   }
+  return !reintentar;
 }
 
 /**
@@ -4474,14 +4475,62 @@ export async function notifySessionTeam(sessionId: string, message: string): Pro
   }
 }
 
+/** Una copia en la campana por cuenta activa al crear el envío. */
+export async function createDeveloperNotification(input: {
+  requestId: string; title: string; body: string; scheduledAt?: string; push: boolean;
+}) {
+  const prefix = `dev:${input.requestId}:`;
+  const entrega = input.scheduledAt ? new Date(input.scheduledAt) : new Date();
+  const equipo = await prisma.user.findMany({ where: { active: true }, select: { id: true } });
+  await prisma.teamNotification.createMany({
+    data: equipo.map(({ id }) => ({
+      id: prefix + id, userId: id, title: input.title, body: input.body, url: "/",
+      createdAt: entrega, pushDueAt: input.push ? entrega : null,
+    })),
+    skipDuplicates: true,
+  });
+  if (input.push && !input.scheduledAt) await sendDueDeveloperPush(prefix);
+  return equipo.length;
+}
+
+/** Reserva cada entrega antes de contactar al servicio push. Si el proceso se
+ * interrumpe, otro ciclo recupera esa entrega al vencer la reserva. */
+export async function sendDueDeveloperPush(prefix?: string) {
+  if (!pushDisponible()) return 0;
+  const pendientes = await prisma.teamNotification.findMany({
+    where: { pushDueAt: { lte: new Date() }, ...(prefix ? { id: { startsWith: prefix } } : {}) },
+    orderBy: { pushDueAt: "asc" }, take: 100,
+    select: { id: true, userId: true, title: true, body: true, url: true, pushDueAt: true },
+  });
+  let procesados = 0;
+  for (let i = 0; i < pendientes.length; i += 10) {
+    await Promise.all(pendientes.slice(i, i + 10).map(async (n) => {
+      const reserva = new Date(Date.now() + 10 * 60_000);
+      const claim = await prisma.teamNotification.updateMany({
+        where: { id: n.id, pushDueAt: n.pushDueAt }, data: { pushDueAt: reserva },
+      });
+      if (!claim.count) return;
+      const ok = await empujar([n.userId], { title: n.title, body: n.body, url: n.url, tag: n.id });
+      if (ok) {
+        await prisma.teamNotification.updateMany({
+          where: { id: n.id, pushDueAt: reserva }, data: { pushDueAt: null },
+        });
+        procesados++;
+      }
+    }));
+  }
+  return procesados;
+}
+
 export async function listNotifications(
   userId: string,
   limite = 30,
 ): Promise<{ unread: number; items: TeamNotification[] }> {
+  const visibles = { userId, createdAt: { lte: new Date() } };
   const [unread, rows] = await Promise.all([
-    prisma.teamNotification.count({ where: { userId, readAt: null } }),
+    prisma.teamNotification.count({ where: { ...visibles, readAt: null } }),
     prisma.teamNotification.findMany({
-      where: { userId },
+      where: visibles,
       orderBy: { createdAt: "desc" },
       take: limite,
     }),
@@ -4492,7 +4541,7 @@ export async function listNotifications(
 /** Marca leídos los avisos de esa cuenta: unos concretos, o todos. */
 export async function markNotificationsRead(userId: string, ids?: string[]): Promise<void> {
   await prisma.teamNotification.updateMany({
-    where: { userId, readAt: null, ...(ids ? { id: { in: ids } } : {}) },
+    where: { userId, createdAt: { lte: new Date() }, readAt: null, ...(ids ? { id: { in: ids } } : {}) },
     data: { readAt: new Date(), nextReminderAt: null },
   });
 }

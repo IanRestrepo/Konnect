@@ -14,7 +14,7 @@ import webpush from "web-push";
 
 let listo: boolean | null = null;
 
-function configurar(): boolean {
+export function pushDisponible(): boolean {
   if (listo !== null) return listo;
   const publica = process.env.VAPID_PUBLIC_KEY;
   const privada = process.env.VAPID_PRIVATE_KEY;
@@ -54,8 +54,9 @@ export type AvisoPush = {
  * Manda el aviso a cada suscripción y devuelve las que ya no existen, para
  * borrarlas. Un fallo con un dispositivo no frena a los demás.
  */
-export async function enviarPush(destinos: DestinoPush[], aviso: AvisoPush): Promise<string[]> {
-  if (destinos.length === 0 || !configurar()) return [];
+export async function enviarPush(destinos: DestinoPush[], aviso: AvisoPush): Promise<{ muertas: string[]; reintentar: boolean }> {
+  if (destinos.length === 0 || !pushDisponible()) return { muertas: [], reintentar: false };
+  let reintentar = false;
 
   const muertas: string[] = [];
   await Promise.allSettled(
@@ -71,9 +72,12 @@ export async function enviarPush(destinos: DestinoPush[], aviso: AvisoPush): Pro
       } catch (e) {
         const codigo = (e as { statusCode?: number }).statusCode;
         if (codigo === 404 || codigo === 410) muertas.push(d.endpoint);
-        else console.error("No se pudo mandar un aviso push:", codigo ?? e);
+        else {
+          if (!codigo || codigo === 408 || codigo === 429 || codigo >= 500) reintentar = true;
+          console.error("No se pudo mandar un aviso push:", codigo ?? "error de conexión");
+        }
       }
     }),
   );
-  return muertas;
+  return { muertas, reintentar };
 }

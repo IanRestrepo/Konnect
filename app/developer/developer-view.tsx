@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { EyeOff, Megaphone, Plus, Terminal, Trash2, TriangleAlert } from "lucide-react";
+import { DeveloperNotifications } from "./developer-notifications";
 import { PageTitle, SectionHead } from "@/components/ui/section";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -28,10 +29,12 @@ const TONOS: { id: AnnouncementTone; label: string; clase: string }[] = [
 const MODULOS = PERMISSIONS.filter((p) => p.group === "Páginas");
 
 export function DeveloperView({
+  pushEnabled,
   announcements,
   disabled,
   roles,
 }: {
+  pushEnabled: boolean;
   announcements: Announcement[];
   disabled: string[];
   roles: RolOpcion[];
@@ -130,6 +133,8 @@ export function DeveloperView({
           {error}
         </p>
       )}
+
+      <DeveloperNotifications pushEnabled={pushEnabled} />
 
       <div className="grid gap-6 xl:grid-cols-2">
         <section>

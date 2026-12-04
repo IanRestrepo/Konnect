@@ -1362,9 +1362,9 @@ model PushSubscription {
   @@index([userId])
 }
 
-/// Aviso para una persona del equipo: un creador entregó o subió algo.
+/// Aviso para una persona del equipo, enviado desde Developer o desde una sesión.
 ///
-/// Si nadie lo atiende, insiste: un recordatorio a la hora, a las 4, a las 8
+/// Los avisos de sesión insisten con un recordatorio a la hora, a las 4, a las 8
 /// y a las 12 horas. Deja de insistir en cuanto esa persona lo abre, o en
 /// cuanto alguien del equipo abre la sesión, que es lo que de verdad importa:
 /// que alguien conteste al creador.
@@ -1384,9 +1384,13 @@ model TeamNotification {
   /// Cuándo toca el siguiente. Null = ya no se insiste.
   nextReminderAt DateTime?
 
+  /// Primer envío push de un aviso manual, independiente de los recordatorios.
+  pushDueAt DateTime?
+  /// Momento a partir del cual esta copia aparece en la campana.
   createdAt DateTime @default(now())
 
   @@index([userId, readAt])
+  @@index([pushDueAt])
   @@index([nextReminderAt])
   @@index([sessionId])
 }

@@ -214,7 +214,7 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
           body: JSON.stringify({ ids: [n.id] }),
         });
       }
-      router.push(n.url);
+      if (n.sessionId || n.url !== "/") router.push(n.url);
     },
     [router],
   );
@@ -392,7 +392,7 @@ export function NotificationBell({
           <div className="max-h-[60vh] overflow-y-auto p-1.5">
             {ctx.items.length === 0 ? (
               <p className="px-2 py-6 text-center text-[12.5px] text-[var(--text-muted)]">
-                Sin avisos. Cuando un creador entregue o suba algo, aparece aquí.
+                Aquí aparecerán las notificaciones del equipo y las novedades de tus sesiones.
               </p>
             ) : (
               ctx.items.map((n) => (
@@ -418,6 +418,11 @@ export function NotificationBell({
                     <span className={cn("block text-[12.5px]", !n.readAt && "font-semibold")}>
                       {n.title}
                     </span>
+                    {!n.sessionId && (
+                      <span className="my-0.5 block whitespace-pre-wrap break-words text-[12px] text-[var(--text-muted)]">
+                        {n.body}
+                      </span>
+                    )}
                     <span className="block text-[11.5px] text-[var(--text-muted)]">
                       {hace(n.createdAt)}
                       {n.reminders > 0 && !n.readAt && ` · insistido ${n.reminders} ${n.reminders === 1 ? "vez" : "veces"}`}

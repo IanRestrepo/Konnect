@@ -5,12 +5,15 @@ import { getSession } from "@/lib/session";
 import { isDeveloper, normalizeModules } from "@/lib/permissions";
 import {
   createAnnouncement,
+  createDeveloperNotification,
   deleteAnnouncement,
   listAnnouncements,
   setDisabledModules,
   getDisabledModules,
   updateAnnouncement,
 } from "@/lib/store";
+
+import { pushDisponible } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +37,16 @@ const modulos = z.object({
   disabled: z.array(z.string()).default([]),
 });
 
-const schema = z.discriminatedUnion("accion", [aviso, borrarAviso, modulos]);
+const notificacion = z.object({
+  accion: z.literal("notificacion"),
+  requestId: z.uuid(),
+  title: z.string().trim().min(1, "Escribe el título.").max(90),
+  body: z.string().trim().min(1, "Escribe el mensaje.").max(500),
+  scheduledAt: z.iso.datetime().optional(),
+  push: z.boolean(),
+});
+
+const schema = z.discriminatedUnion("accion", [aviso, borrarAviso, modulos, notificacion]);
 
 /** Todo lo del desarrollador entra por aquí, y solo él pasa. */
 async function soloDesarrollador() {
@@ -70,6 +82,17 @@ export async function POST(request: Request) {
   }
 
   const datos = parsed.data;
+
+  if (datos.accion === "notificacion") {
+    if (datos.scheduledAt && Date.parse(datos.scheduledAt) <= Date.now()) {
+      return NextResponse.json({ error: "Elige una fecha y hora futuras." }, { status: 400 });
+    }
+    if (datos.push && !pushDisponible()) {
+      return NextResponse.json({ error: "El envío push necesita las claves VAPID." }, { status: 503 });
+    }
+    const destinatarios = await createDeveloperNotification(datos);
+    return NextResponse.json({ destinatarios }, { status: 201 });
+  }
 
   if (datos.accion === "modulos") {
     const disabled = await setDisabledModules(normalizeModules(datos.disabled));

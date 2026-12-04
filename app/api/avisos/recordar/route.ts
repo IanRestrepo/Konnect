@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
-import { sendDueReminders } from "@/lib/store";
+import { createRemoteJWKSet, jwtVerify } from "jose";
+import { sendDueDeveloperPush, sendDueReminders } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -11,26 +12,32 @@ function igual(a: string, b: string) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/**
- * Manda los recordatorios de avisos sin abrir.
- *
- * No la llama nadie del equipo: la llama un cron cada pocos minutos con
- * `Authorization: Bearer <CRON_SECRET>`. Por eso queda fuera del middleware
- * de sesión y comprueba el secreto ella misma. Sin secreto configurado no
- * hace nada: una ruta abierta que manda push a todo el equipo no es buena idea.
- */
-async function recordar(request: Request) {
+const issuer = "https://token.actions.githubusercontent.com";
+const jwks = createRemoteJWKSet(new URL(issuer + "/.well-known/jwks"));
+
+async function autorizado(request: Request) {
+  const bearer = request.headers.get("authorization") ?? "";
   const secreto = process.env.CRON_SECRET;
-  if (!secreto) {
-    return NextResponse.json({ error: "Falta CRON_SECRET en el entorno." }, { status: 503 });
+  if (secreto && igual(bearer, `Bearer ${secreto}`)) return true;
+  if (!bearer.startsWith("Bearer ") || process.env.VERCEL_ENV !== "production") return false;
+  try {
+    const { payload } = await jwtVerify(bearer.slice(7), jwks, {
+      issuer, audience: "konnect-avisos", algorithms: ["RS256"], requiredClaims: ["exp"],
+    });
+    return payload.workflow_ref === "IanRestrepo/Konnect/.github/workflows/recordatorios.yml@refs/heads/main"
+      && payload.repository === "IanRestrepo/Konnect" && payload.ref === "refs/heads/main"
+      && (payload.event_name === "schedule" || payload.event_name === "workflow_dispatch");
+  } catch {
+    return false;
   }
-  const llega = request.headers.get("authorization") ?? "";
-  if (!igual(llega, `Bearer ${secreto}`)) {
+}
+
+async function recordar(request: Request) {
+  if (!(await autorizado(request))) {
     return NextResponse.json({ error: "No autorizado." }, { status: 401 });
   }
-
-  const enviados = await sendDueReminders();
-  return NextResponse.json({ enviados });
+  const [enviados, notificaciones] = await Promise.all([sendDueReminders(), sendDueDeveloperPush()]);
+  return NextResponse.json({ enviados, notificaciones });
 }
 
 export const GET = recordar;

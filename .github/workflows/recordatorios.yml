@@ -1,12 +1,3 @@
-# Recordatorios de los avisos del equipo.
-#
-# Un aviso que nadie abre insiste a la hora, a las 4, a las 8 y a las 12 horas
-# (ver `sendDueReminders` en lib/store.ts). Alguien tiene que llamar a la ruta
-# cada pocos minutos para que eso pase, y el cron de Vercel en el plan gratuito
-# solo corre una vez al día: por eso lo hace GitHub.
-#
-# Necesita el secreto CRON_SECRET del repositorio, igual al de Vercel. Sin él
-# no hace nada y termina bien, para no llenar el correo de fallos.
 name: Recordatorios de avisos
 
 on:
@@ -16,6 +7,8 @@ on:
 
 jobs:
   recordar:
+    permissions:
+      id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -25,8 +18,9 @@ jobs:
           URL: ${{ vars.KONNECT_URL || 'https://konnect-os-five.vercel.app' }}
         run: |
           if [ -z "$SECRETO" ]; then
-            echo "Falta el secreto CRON_SECRET en el repositorio; no se manda nada."
-            exit 0
+            SECRETO=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=konnect-avisos" | jq -er .value)
+            echo "::add-mask::$SECRETO"
           fi
           curl -fsS --max-time 60 -X POST \
             -H "Authorization: Bearer $SECRETO" \

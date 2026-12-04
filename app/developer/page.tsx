@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/session";
+import { pushDisponible } from "@/lib/push";
 import { isDeveloper } from "@/lib/permissions";
 import { getDisabledModules, listAnnouncements, listRoles } from "@/lib/store";
 import { DeveloperView } from "@/app/developer/developer-view";
@@ -21,6 +22,7 @@ export default async function DeveloperPage() {
 
   return (
     <DeveloperView
+      pushEnabled={pushDisponible()}
       announcements={announcements}
       disabled={disabled}
       roles={roles.map((r) => ({ id: r.id, name: r.name, color: r.color }))}
