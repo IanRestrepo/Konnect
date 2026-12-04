@@ -17,8 +17,6 @@ import type { MediaKitData } from "@/lib/blackbull/datos";
  * abrir un navegador por detrás. Un Chrome sin cabeza en una función de Vercel
  * tarda en arrancar, pesa más de lo que admite la función y se cae con la
  * memoria; esto es JavaScript puro y sale en un par de segundos.
- *
- * El media kit y los contratos comparten la tipografía y la paleta del motor.
  */
 
 /* ---------------- Imágenes ---------------- */

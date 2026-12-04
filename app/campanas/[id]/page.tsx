@@ -1,5 +1,6 @@
 import { creatorPayout } from "@/lib/pricing";
-import { requirePermission } from "@/lib/session";
+import { prisma } from "@/lib/prisma";
+import { can, requirePermission } from "@/lib/session";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Layers } from "lucide-react";
@@ -23,8 +24,9 @@ import {
   getCompany,
   getCreators,
 } from "@/lib/data";
-import { getDoc, listDeliverableKinds, listSessions, listUsers } from "@/lib/store";
+import { getDisabledModules, getDoc, listDeliverableKinds, listSessions, listUsers } from "@/lib/store";
 import { CampaignNotesCard } from "@/components/campaigns/campaign-notes-card";
+import { isDeveloper } from "@/lib/permissions";
 import { puedeVerCampana } from "@/lib/campaign-access";
 import { CampaignTeam } from "@/components/campaigns/campaign-team";
 import { CampaignClientPayments } from "@/components/campaigns/campaign-client-payments";
@@ -45,7 +47,7 @@ export default async function CampanaPage({ params }: { params: Promise<{ id: st
   // confirmaría que la campaña está ahí.
   if (!puedeVerCampana(session, campaign)) notFound();
 
-  const [company, companies, creators, todasSesiones, usuarios, kinds, apuntes] = await Promise.all([
+  const [company, companies, creators, todasSesiones, usuarios, kinds, apuntes, contratos, apagados] = await Promise.all([
     getCompany(campaign.companyId),
     getCompanies(),
     getCreators(),
@@ -53,6 +55,10 @@ export default async function CampanaPage({ params }: { params: Promise<{ id: st
     listUsers(),
     listDeliverableKinds(),
     campaign.notesDocId ? getDoc(campaign.notesDocId) : null,
+    prisma.contract.findMany({
+      where: { campaignId: id }, select: { id: true, fileName: true }, orderBy: { createdAt: "desc" },
+    }),
+    getDisabledModules(),
   ]);
   // Solo las cuentas activas: asignarle una campaña a alguien que ya no entra
   // deja la ficha diciendo que la lleva quien no la lleva.
@@ -194,11 +200,25 @@ export default async function CampanaPage({ params }: { params: Promise<{ id: st
             status={campaign.status}
           />
           <Badge tone={status.tone}>{status.label}</Badge>
+          <Badge tone={contratos.length ? "ok" : "neutral"}>
+            {contratos.length === 0 ? "Sin contrato anexado" : contratos.length === 1 ? "1 contrato anexado" : `${contratos.length} contratos anexados`}
+          </Badge>
           <Badge plain>
             {formatDate(campaign.startDate)} — {campaign.endDate ? formatDate(campaign.endDate) : "abierta"}
           </Badge>
         </div>
       </div>
+
+      {contratos.length > 0 && can(session, "ver_contratos") &&
+        (isDeveloper(session.permissions) || !apagados.includes("ver_contratos")) && (
+        <Card>
+          <CardHeader><CardTitle>Contratos anexados</CardTitle></CardHeader>
+          <div className="divide-y divide-[var(--line)]">
+            {contratos.map(doc => <a key={doc.id} href={`/api/contratos/${doc.id}`} target="_blank" rel="noreferrer"
+              className="block break-all px-4 py-3 text-[var(--accent)] hover:bg-[var(--surface-2)]">{doc.fileName}</a>)}
+          </div>
+        </Card>
+      )}
 
       <StatBand className="xl:grid-cols-5">
         <Stat

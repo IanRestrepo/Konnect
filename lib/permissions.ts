@@ -35,7 +35,7 @@ export const PERMISSIONS = [
   {
     id: "ver_contratos",
     label: "Contratos",
-    description: "Generar contratos con empresas e influencers",
+    description: "Archivar y consultar contratos de empresas e influencers",
     group: "Páginas",
     href: "/contratos",
   },

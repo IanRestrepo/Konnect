@@ -1,15 +1,19 @@
-import { PageTitle } from "@/components/ui/section";
 import { requirePermission } from "@/lib/session";
-import { ContractForm } from "./contract-form";
+import { alcanceCampanas, entidad, listarContratos } from "@/lib/contratos";
+import { soloLoSuyo } from "@/lib/campaign-access";
+import { prisma } from "@/lib/prisma";
+import { ArchivoContratos } from "./archivo-contratos";
 
 export const metadata = { title: "Contratos — Konnect" };
 
 export default async function ContratosPage() {
-  await requirePermission("ver_contratos");
-  return (
-    <div className="space-y-6">
-      <PageTitle title="Contratos" description="Genera un contrato en PDF con una empresa o un influencer." />
-      <ContractForm />
-    </div>
-  );
+  const actor = await requirePermission("ver_contratos");
+  const [empresas, influencers, campanas, contratos] = await Promise.all([
+    prisma.company.findMany({ select: entidad, orderBy: { name: "asc" } }),
+    prisma.creator.findMany({ select: entidad, orderBy: { name: "asc" } }),
+    prisma.campaign.findMany({ where: alcanceCampanas(actor), select: { ...entidad, companyId: true }, orderBy: { name: "asc" } }),
+    listarContratos(actor),
+  ]);
+  return <ArchivoContratos empresas={empresas} influencers={influencers} campanas={campanas}
+    contratos={contratos} requiereCampana={soloLoSuyo(actor)} />;
 }

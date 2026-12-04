@@ -99,6 +99,7 @@ enum SocialPlatform {
 }
 
 model Creator {
+  contracts Contract[]
   id     String @id
   name   String
   handle String
@@ -426,6 +427,7 @@ model CreatorApiConnection {
 }
 
 model Company {
+  contracts Contract[]
   id       String      @id
   kind     CompanyKind @default(empresa)
   name     String
@@ -476,6 +478,7 @@ model Contact {
 }
 
 model Campaign {
+  contracts Contract[]
   id        String            @id
   name      String
   companyId String
@@ -1386,4 +1389,22 @@ model TeamNotification {
   @@index([userId, readAt])
   @@index([nextReminderAt])
   @@index([sessionId])
+}
+
+/// Un PDF original con una única contraparte y, opcionalmente, una campaña.
+model Contract {
+  id         String    @id @default(cuid())
+  fileName   String
+  pdf        Bytes
+  createdAt  DateTime  @default(now())
+  companyId  String?
+  company    Company?  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  creatorId  String?
+  creator    Creator?  @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  campaignId String?
+  campaign   Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+  @@index([creatorId])
+  @@index([campaignId])
 }

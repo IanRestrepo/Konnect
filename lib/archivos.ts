@@ -58,3 +58,6 @@ export function formatBytes(bytes: number | null | undefined): string {
   }
   return `${n.toFixed(n < 10 && i > 0 ? 1 : 0)} ${unidades[i]}`;
 }
+
+// El PDF viaja en una petición privada. Se deja margen para el multipart de Vercel.
+export const MAXIMO_CONTRATO = 3 * 1024 * 1024;
