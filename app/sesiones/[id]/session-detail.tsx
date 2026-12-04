@@ -1,5 +1,8 @@
 "use client";
 
+import { useHoy } from "@/components/sessions/use-hoy";
+import { diaDePeticion, fechaDePeticion, plazoPeticion } from "@/lib/plazo-peticion";
+
 import { useEffect, useState } from "react";
 import { EVENTO_AVISOS } from "@/components/shell/notifications";
 import Link from "next/link";
@@ -59,14 +62,6 @@ const PETICION_VACIA = {
   dueDate: "",
 };
 
-/** La fecha de una petición para el campo `date`, en hora local. */
-function aCampoFecha(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const dos = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
-}
 
 type CreatorResumen = {
   id: string;
@@ -125,6 +120,7 @@ export function SessionDetail({
   });
 
   const [peticionOpen, setPeticionOpen] = useState(false);
+  const hoy = useHoy();
   const [peticion, setPeticion] = useState({ ...PETICION_VACIA });
   /** Petición que se está editando; null = el diálogo crea una nueva. */
   const [editandoReq, setEditandoReq] = useState<string | null>(null);
@@ -145,7 +141,7 @@ export function SessionDetail({
       title: req.title,
       instructions: req.instructions,
       steps: req.steps.join("\n"),
-      dueDate: aCampoFecha(req.dueDate),
+      dueDate: diaDePeticion(req.dueDate),
     });
     setPeticionOpen(true);
   }
@@ -289,7 +285,7 @@ export function SessionDetail({
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean),
-      dueDate: peticion.dueDate ? new Date(`${peticion.dueDate}T00:00:00`).toISOString() : null,
+      dueDate: peticion.dueDate ? new Date(`${peticion.dueDate}T00:00:00Z`).toISOString() : null,
     };
     const ok = editandoReq
       ? await llamar(
@@ -436,7 +432,7 @@ export function SessionDetail({
               {peticiones.map((req) => {
                 const kind = SESSION_ITEM_KIND[req.kind];
                 const estado = ESTADO_PETICION[req.status];
-                const tarde = atrasada(req.dueDate, req.status);
+                const plazo = plazoPeticion(req, hoy);
                 return (
                   // Se arrastra la fila entera; el asa es solo la pista visual.
                   // El orden es el que ve el creador en su portal.
@@ -502,11 +498,11 @@ export function SessionDetail({
                         <span
                           className={cn(
                             "hidden items-center gap-1 text-[12px] tabular-nums sm:inline-flex",
-                            tarde ? "text-[var(--danger)]" : req.dueDate ? "text-[var(--text-muted)]" : "text-[var(--text-subtle)]",
+                            plazo === "atrasado" ? "text-[var(--danger)]" : plazo === "hoy" ? "text-[var(--hoy)]" : req.dueDate ? "text-[var(--text-muted)]" : "text-[var(--text-subtle)]",
                           )}
                         >
                           <CalendarDays size={13} />
-                          {req.dueDate ? formatDate(req.dueDate) : "Sin fecha"}
+                          {req.dueDate ? fechaDePeticion(req.dueDate) : "Sin fecha"}
                         </span>
                         {req.url && (
                           <a
@@ -519,7 +515,7 @@ export function SessionDetail({
                             <ExternalLink size={14} />
                           </a>
                         )}
-                        {tarde && <Badge tone="danger">Atrasado</Badge>}
+                        {plazo && <Badge tone={plazo === "hoy" ? "hoy" : "danger"}>{plazo === "hoy" ? "HOY!" : "Atrasado"}</Badge>}
                         {/* Quien edita la sesión cambia el estado desde aquí;
                             antes solo se podía aprobar o pedir cambios cuando
                             el creador ya había entregado. */}
@@ -537,7 +533,7 @@ export function SessionDetail({
                             ).map(([id, e]) => ({ id, label: e.label }))}
                           />
                         ) : (
-                          !tarde && <Badge tone={estado.tone}>{estado.label}</Badge>
+                          !plazo && <Badge tone={estado.tone}>{estado.label}</Badge>
                         )}
 
                         {puedeEditar && req.status === "enviado" && (
@@ -1032,15 +1028,4 @@ export function SessionDetail({
       </Modal>
     </div>
   );
-}
-
-/**
- * La fecha pasó y la petición sigue abierta.
- *
- * Aprobada fuera de plazo ya no es un problema que nadie tenga que resolver
- * hoy, así que no se pinta en rojo: solo ensuciaría la lista de lo que falta.
- */
-function atrasada(dueDate: string | null, status: string): boolean {
-  if (!dueDate || status === "aprobado") return false;
-  return new Date(dueDate).getTime() < Date.now();
 }

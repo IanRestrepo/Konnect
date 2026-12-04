@@ -1,5 +1,8 @@
 "use client";
 
+import { useHoy } from "@/components/sessions/use-hoy";
+import { diaDePeticion, fechaDePeticion, plazoPeticion } from "@/lib/plazo-peticion";
+
 /* eslint-disable @next/next/no-img-element */
 import { useState } from "react";
 import Link from "next/link";
@@ -46,13 +49,6 @@ const PAGO = {
   aprobado: { label: "Aprobado", tone: "accent" as const },
   pagado: { label: "Pagado", tone: "ok" as const },
 };
-
-/** `yyyy-mm-dd` para los campos de fecha; cadena vacía si no hay valor. */
-function aInput(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
-}
 
 /**
  * Un creador visto desde dentro de la campaña.
@@ -373,7 +369,7 @@ function ChecklistDeSesion({ session }: { session: CollabSession | null }) {
         body: JSON.stringify({
           requirementId,
           accion: "editar",
-          dueDate: valor ? new Date(`${valor}T00:00:00`).toISOString() : null,
+          dueDate: valor ? new Date(`${valor}T00:00:00Z`).toISOString() : null,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -386,9 +382,8 @@ function ChecklistDeSesion({ session }: { session: CollabSession | null }) {
     }
   }
 
+  const hoy = useHoy();
   if (!session) return null;
-
-  const hoy = new Date().toISOString().slice(0, 10);
 
   return (
     <section>
@@ -419,10 +414,11 @@ function ChecklistDeSesion({ session }: { session: CollabSession | null }) {
         <ListBox>
           {session.requirements.map((req) => {
             const estado = REQUIREMENT_STATUS[req.status];
-            const valor = aInput(req.dueDate);
+            const valor = diaDePeticion(req.dueDate);
             // Tarde solo mientras siga abierta: una aprobada fuera de plazo ya
             // no es un problema que nadie tenga que resolver hoy.
-            const tarde = valor && valor < hoy && req.status !== "aprobado";
+            const plazo = plazoPeticion(req, hoy);
+            const tarde = plazo === "atrasado";
             return (
               <ListRow
                 key={req.id}
@@ -468,11 +464,11 @@ function ChecklistDeSesion({ session }: { session: CollabSession | null }) {
                           tarde ? "text-[var(--danger)]" : "text-[var(--text-muted)]",
                         )}
                       >
-                        {req.dueDate ? formatDate(req.dueDate) : "sin fecha"}
+                        {req.dueDate ? fechaDePeticion(req.dueDate) : "sin fecha"}
                       </span>
                     )}
-                    <Badge tone={tarde ? "danger" : estado.tone}>
-                      {tarde ? "Atrasado" : estado.label}
+                    <Badge tone={tarde ? "danger" : plazo === "hoy" ? "hoy" : estado.tone}>
+                      {tarde ? "Atrasado" : plazo === "hoy" ? "HOY!" : estado.label}
                     </Badge>
                   </span>
                 }

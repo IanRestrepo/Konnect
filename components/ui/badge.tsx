@@ -1,10 +1,11 @@
 import { cn } from "@/lib/utils";
 
-export type Tone = "neutral" | "ok" | "warn" | "danger" | "info" | "accent";
+export type Tone = "neutral" | "ok" | "warn" | "hoy" | "danger" | "info" | "accent";
 
 const TONES: Record<Tone, string> = {
   neutral: "bg-[var(--surface-3)] text-[var(--text-muted)]",
   ok: "bg-[var(--ok-soft)] text-[var(--ok)]",
+  hoy: "bg-[var(--hoy-soft)] text-[var(--hoy)]",
   warn: "bg-[var(--warn-soft)] text-[var(--warn)]",
   danger: "bg-[var(--danger-soft)] text-[var(--danger)]",
   info: "bg-[var(--info-soft)] text-[var(--info)]",

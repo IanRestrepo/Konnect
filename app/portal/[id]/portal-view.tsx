@@ -1,5 +1,8 @@
 "use client";
 
+import { useHoy } from "@/components/sessions/use-hoy";
+import { fechaDePeticion, plazoPeticion } from "@/lib/plazo-peticion";
+
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, LoaderCircle, LogOut, Paperclip, Upload } from "lucide-react";
@@ -73,6 +76,7 @@ export function PortalView({
   items: SessionItem[];
   pago: PortalPago | null;
 }) {
+  const hoy = useHoy();
   const router = useRouter();
 
   const hechos = requirements.filter((r) => r.status === "aprobado").length;
@@ -130,6 +134,7 @@ export function PortalView({
                   key={req.id}
                   sessionId={sessionId}
                   req={req}
+                  hoy={hoy}
                   puedeSubir={puedeEntregar}
                   onListo={() => router.refresh()}
                 />
@@ -355,6 +360,7 @@ function Material({
 /* ---------------- Una petición del checklist ---------------- */
 
 function Peticion({
+  hoy,
   sessionId,
   req,
   puedeSubir,
@@ -362,6 +368,7 @@ function Peticion({
 }: {
   sessionId: string;
   req: SessionRequirement;
+  hoy: string;
   puedeSubir: boolean;
   onListo: () => void;
 }) {
@@ -371,6 +378,7 @@ function Peticion({
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const plazo = plazoPeticion(req, hoy);
   const aprobado = req.status === "aprobado";
   const marca =
     req.status === "aprobado"
@@ -439,8 +447,8 @@ function Peticion({
               rojo solo mientras siga abierta: aprobada tarde ya no es un
               problema de nadie. */}
           {req.dueDate && (
-            <span className={`portal-tag ${atrasada(req.dueDate, aprobado) ? "atrasado" : "fecha"}`}>
-              Para el {formatDate(req.dueDate)}
+            <span className={`portal-tag ${plazo ?? "fecha"}`}>
+              {plazo === "hoy" ? "HOY!" : `Para el ${fechaDePeticion(req.dueDate)}`}
             </span>
           )}
 
@@ -525,15 +533,4 @@ function Peticion({
       </div>
     </article>
   );
-}
-
-/**
- * La fecha pactada ya pasó y la petición sigue abierta.
- *
- * Aprobada fuera de plazo no se pinta en rojo: el creador ya no tiene nada que
- * hacer con eso, y marcárselo solo sería un reproche.
- */
-function atrasada(dueDate: string, aprobado: boolean): boolean {
-  if (aprobado) return false;
-  return new Date(dueDate).getTime() < Date.now();
 }

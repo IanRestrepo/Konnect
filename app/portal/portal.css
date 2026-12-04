@@ -477,9 +477,14 @@
   background: color-mix(in srgb, var(--pt-tenue) 22%, transparent);
   color: var(--pt-suave);
 }
+.portal-tag.hoy {
+  background: #352e19;
+  color: #ffda59;
+}
+
 .portal-tag.atrasado {
-  background: var(--pt-aviso-suave);
-  color: var(--pt-aviso);
+  background: var(--pt-error-suave);
+  color: var(--pt-error);
 }
 
 .portal-revision {

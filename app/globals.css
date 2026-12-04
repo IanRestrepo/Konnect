@@ -34,6 +34,8 @@
 
   --ok: #17803d;
   --ok-soft: rgba(23, 128, 61, 0.1);
+  --hoy: #765700;
+  --hoy-soft: #fff2b3;
   --warn: #a16207;
   --warn-soft: rgba(161, 98, 7, 0.11);
   --danger: #be123c;
@@ -67,6 +69,8 @@
 
   --ok: #5cc98a;
   --ok-soft: rgba(92, 201, 138, 0.13);
+  --hoy: #ffda59;
+  --hoy-soft: #352e19;
   --warn: #dfa94a;
   --warn-soft: rgba(223, 169, 74, 0.13);
   --danger: #ef7285;

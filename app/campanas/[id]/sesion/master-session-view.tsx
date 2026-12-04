@@ -1,5 +1,8 @@
 "use client";
 
+import { useHoy } from "@/components/sessions/use-hoy";
+import { diaDePeticion, fechaDePeticion, plazoPeticion } from "@/lib/plazo-peticion";
+
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -64,18 +67,6 @@ export type SesionFila = {
 /** Valor del destino cuando lo que se crea va a todas las sesiones. */
 const TODAS = "__todas__";
 
-/** `yyyy-mm-dd` para los campos de fecha; cadena vacía si no hay valor. */
-function aInput(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
-}
-
-/** La fecha pasó y la petición sigue abierta. Aprobada tarde ya no es problema. */
-function atrasada(req: Pick<SessionRequirement, "dueDate" | "status">, ahora: number): boolean {
-  return Boolean(req.dueDate) && req.status !== "aprobado" && new Date(req.dueDate!).getTime() < ahora;
-}
-
 async function leer(res: Response, fallo: string) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((data as { error?: string }).error ?? fallo);
@@ -101,9 +92,7 @@ export function MasterSessionView({
   const can = useCan();
   const puedeEditar = can("editar_sesiones");
 
-  // Se fija al montar: leer el reloj en cada render cambia el resultado sin
-  // que cambie nada más.
-  const [ahora] = useState(() => Date.now());
+  const hoy = useHoy();
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -113,7 +102,7 @@ export function MasterSessionView({
 
   const todasPeticiones = filas.flatMap((f) => f.session.requirements);
   const porRevisar = todasPeticiones.filter((r) => r.status === "enviado").length;
-  const atrasadas = todasPeticiones.filter((r) => atrasada(r, ahora)).length;
+  const atrasadas = todasPeticiones.filter((r) => plazoPeticion(r, hoy) === "atrasado").length;
   const abiertas = filas.filter((f) => f.session.status === "abierta").length;
 
   const pagina = usePagina(filas, campaignId, undefined, `maestra.${campaignId}`);
@@ -246,7 +235,7 @@ export function MasterSessionView({
           ) : vista === "peticiones" ? (
             <ListaPeticiones
               filas={filas}
-              ahora={ahora}
+              hoy={hoy}
               puedeEditar={puedeEditar}
               ocupado={ocupado}
               onRevisar={revisar}
@@ -259,7 +248,7 @@ export function MasterSessionView({
                   key={fila.session.id}
                   fila={fila}
                   campaignId={campaignId}
-                  ahora={ahora}
+                  hoy={hoy}
                   puedeEditar={puedeEditar}
                   ocupado={ocupado}
                   onRevisar={(req, accion, nota) => revisar(fila.session.id, req, accion, nota)}
@@ -298,7 +287,7 @@ export function MasterSessionView({
                 {comunes.map((c) => {
                   const copias = todasPeticiones.filter((r) => r.masterId === c.id);
                   const aprobadas = copias.filter((r) => r.status === "aprobado").length;
-                  const tarde = copias.filter((r) => atrasada(r, ahora)).length;
+                  const tarde = copias.filter((r) => plazoPeticion(r, hoy) === "atrasado").length;
                   return (
                     <li key={c.id} className="flex items-center gap-3 px-5 py-3">
                       <ListChecks size={16} className="shrink-0 text-[var(--text-subtle)]" />
@@ -306,7 +295,7 @@ export function MasterSessionView({
                         <span className="block truncate text-[13px] font-medium">{c.title}</span>
                         <span className="block truncate text-[12px] text-[var(--text-muted)]">
                           {SESSION_ITEM_KIND[c.kind].label}
-                          {c.dueDate ? ` · para el ${formatDate(c.dueDate)}` : ""} · {aprobadas}/
+                          {c.dueDate ? ` · para el ${fechaDePeticion(c.dueDate)}` : ""} · {aprobadas}/
                           {copias.length} aprobadas
                         </span>
                       </span>
@@ -438,7 +427,7 @@ export function MasterSessionView({
 function TarjetaSesion({
   fila,
   campaignId,
-  ahora,
+  hoy,
   puedeEditar,
   ocupado,
   onRevisar,
@@ -448,7 +437,7 @@ function TarjetaSesion({
 }: {
   fila: SesionFila;
   campaignId: string;
-  ahora: number;
+  hoy: string;
   puedeEditar: boolean;
   ocupado: boolean;
   onRevisar: (req: SessionRequirement, accion: "aprobar" | "cambios", nota: string) => void;
@@ -460,7 +449,7 @@ function TarjetaSesion({
   const reqs = session.requirements;
   const aprobadas = reqs.filter((r) => r.status === "aprobado").length;
   const porRevisar = reqs.filter((r) => r.status === "enviado").length;
-  const tarde = reqs.filter((r) => atrasada(r, ahora)).length;
+  const tarde = reqs.filter((r) => plazoPeticion(r, hoy) === "atrasado").length;
   const proxima = reqs
     .filter((r) => r.status !== "aprobado" && r.dueDate)
     .map((r) => r.dueDate!)
@@ -498,7 +487,7 @@ function TarjetaSesion({
           <span className="block truncate text-[12px] text-[var(--text-muted)]">
             {reqs.length === 0
               ? "Sin peticiones"
-              : `${aprobadas}/${reqs.length} aprobadas${proxima ? ` · próxima el ${formatDate(proxima)}` : ""}`}
+              : `${aprobadas}/${reqs.length} aprobadas${proxima ? ` · próxima el ${fechaDePeticion(proxima)}` : ""}`}
           </span>
         </button>
 
@@ -536,7 +525,8 @@ function TarjetaSesion({
             <ul className="divide-y divide-[var(--line)]">
               {reqs.map((req) => {
                 const estado = REQUIREMENT_STATUS[req.status];
-                const esTarde = atrasada(req, ahora);
+                const plazo = plazoPeticion(req, hoy);
+                const esTarde = plazo === "atrasado";
                 return (
                   <li key={req.id} className="flex items-center gap-3 px-4 py-2.5">
                     <span className="min-w-0 flex-1">
@@ -566,8 +556,8 @@ function TarjetaSesion({
                       </span>
                     </span>
 
-                    <Badge tone={esTarde ? "danger" : estado.tone}>
-                      {esTarde ? "Atrasado" : estado.label}
+                    <Badge tone={esTarde ? "danger" : plazo === "hoy" ? "hoy" : estado.tone}>
+                      {esTarde ? "Atrasado" : plazo === "hoy" ? "HOY!" : estado.label}
                     </Badge>
 
                     {puedeEditar && req.status === "enviado" && (
@@ -667,7 +657,7 @@ function Fecha({
     : iso
       ? "text-[var(--text-muted)]"
       : "text-[var(--text-subtle)]";
-  const texto = iso ? `Para el ${formatDate(iso)}` : "Sin fecha";
+  const texto = iso ? `Para el ${fechaDePeticion(iso)}` : "Sin fecha";
 
   if (!onCambiar) {
     return (
@@ -682,8 +672,8 @@ function Fecha({
   // teclea el año, el campo ya da por buena la fecha «0002» y la mandaría.
   function guardar() {
     setEditando(false);
-    if (valor === aInput(iso)) return;
-    onCambiar?.(valor ? new Date(`${valor}T00:00:00`).toISOString() : null);
+    if (valor === diaDePeticion(iso)) return;
+    onCambiar?.(valor ? new Date(`${valor}T00:00:00Z`).toISOString() : null);
   }
 
   if (editando) {
@@ -708,7 +698,7 @@ function Fecha({
     <button
       type="button"
       onClick={() => {
-        setValor(aInput(iso));
+        setValor(diaDePeticion(iso));
         setEditando(true);
       }}
       title={iso ? "Cambiar la fecha" : "Poner fecha"}
@@ -732,14 +722,14 @@ function Fecha({
  */
 function ListaPeticiones({
   filas,
-  ahora,
+  hoy,
   puedeEditar,
   ocupado,
   onRevisar,
   onFecha,
 }: {
   filas: SesionFila[];
-  ahora: number;
+  hoy: string;
   puedeEditar: boolean;
   ocupado: boolean;
   onFecha: (sessionId: string, req: SessionRequirement, dueDate: string | null) => void;
@@ -776,7 +766,8 @@ function ListaPeticiones({
         <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-[var(--r-card)] border border-[var(--line)] bg-[var(--surface)]">
           {todas.map(({ req, fila }) => {
             const estado = REQUIREMENT_STATUS[req.status];
-            const esTarde = atrasada(req, ahora);
+            const plazo = plazoPeticion(req, hoy);
+            const esTarde = plazo === "atrasado";
             const nombre = fila.creator?.name ?? fila.session.name;
             return (
               <li key={req.id} className="flex items-center gap-3 px-4 py-2.5">
@@ -810,7 +801,7 @@ function ListaPeticiones({
                   </span>
                 </span>
 
-                <Badge tone={esTarde ? "danger" : estado.tone}>{esTarde ? "Atrasado" : estado.label}</Badge>
+                <Badge tone={esTarde ? "danger" : plazo === "hoy" ? "hoy" : estado.tone}>{esTarde ? "Atrasado" : plazo === "hoy" ? "HOY!" : estado.label}</Badge>
 
                 {puedeEditar && req.status === "enviado" && (
                   <span className="flex shrink-0 gap-0.5">
@@ -865,7 +856,7 @@ function PeticionDialog({
   const [title, setTitle] = useState(editando?.title ?? "");
   const [instructions, setInstructions] = useState(editando?.instructions ?? "");
   const [steps, setSteps] = useState((editando?.steps ?? []).join("\n"));
-  const [dueDate, setDueDate] = useState(aInput(editando?.dueDate ?? null));
+  const [dueDate, setDueDate] = useState(diaDePeticion(editando?.dueDate ?? null));
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -882,7 +873,7 @@ function PeticionDialog({
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean),
-      dueDate: dueDate ? new Date(`${dueDate}T00:00:00`).toISOString() : null,
+      dueDate: dueDate ? new Date(`${dueDate}T00:00:00Z`).toISOString() : null,
     };
 
     setGuardando(true);

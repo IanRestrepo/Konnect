@@ -7,7 +7,7 @@ import { getCampaign } from "@/lib/data";
 import { creatorPayout } from "@/lib/pricing";
 import { PortalGate } from "@/app/portal/[id]/portal-gate";
 import { PortalView, type PortalPago } from "@/app/portal/[id]/portal-view";
-import { piezaLabel } from "@/lib/socials";
+import { piezaLabel, PLATFORM_LABEL } from "@/lib/socials";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -96,15 +96,17 @@ export default async function PortalPage({
           ? "aprobado"
           : "pendiente";
 
+      const nombresPorPieza = new Map(session.requirements
+        .filter(r => r.deliverableId && r.title.trim())
+        .map(r => [r.deliverableId, r.title.trim()]));
+
       pago = {
         total,
         moneda: campaign.currency,
         estado,
         piezas: suyos.map((d) => ({
-          // Con el nombre de la red, no el genérico: al creador se le encargó
-          // «Mención dentro de un video», y leer «Fracción publicitaria» —o
-          // peor, «Reel / Short»— le hace dudar de qué tiene que entregar.
-          titulo: d.title ?? piezaLabel(d.platform, d.type, d.customType),
+          titulo: nombresPorPieza.get(d.id) || d.customType.trim() || d.title?.trim() ||
+            `${piezaLabel(d.platform, d.type)} · ${PLATFORM_LABEL[d.platform]}`,
           importe: creatorPayout(d, campaign),
           estado: d.paymentStatus,
           comprobante: d.paymentStatus === "pagado" ? d.receiptUrl : null,
