@@ -726,6 +726,10 @@ model User {
   pushSubscriptions PushSubscription[]
   notifications     TeamNotification[]
 
+  /// Conexiones con Claude abiertas a su nombre. Se van con la cuenta.
+  mcpConnections McpConnection[]
+  mcpAuthCodes   McpAuthCode[]
+
   createdAt DateTime @default(now())
 
   @@index([roleId])
@@ -1411,4 +1415,142 @@ model Contract {
   @@index([companyId])
   @@index([creatorId])
   @@index([campaignId])
+}
+
+// ---------------- Conexiones con Claude (MCP) ----------------
+
+/// Cómo se abrió la conexión.
+enum McpConnectionKind {
+  /// Claude trajo a la persona a Konnect y ella pulsó «Permitir».
+  oauth
+  /// Llave personal creada a mano en Conexiones, para pegarla en Claude Code.
+  llave
+}
+
+/// Hasta dónde llega la conexión. Nunca más que el rol de quien la abrió.
+enum McpConnectionLevel {
+  lectura
+  completo
+}
+
+enum McpTokenKind {
+  acceso
+  refresco
+  llave
+}
+
+/// Aplicación que se dio de alta sola para pedir acceso (registro dinámico).
+///
+/// Claude registra un cliente nuevo en cada conexión, así que esta tabla crece
+/// con el uso: los que nunca llegaron a conectarse se borran solos al día.
+model McpClient {
+  /// Es el `client_id` público. No es un secreto.
+  id String @id
+
+  /// Cómo dice llamarse. Lo escribe quien se registra: se enseña como texto y
+  /// nunca se da por bueno.
+  name         String   @default("")
+  /// A dónde se puede devolver a la persona tras autorizar. Coincidencia exacta.
+  redirectUris String[]
+
+  connections McpConnection[]
+  authCodes   McpAuthCode[]
+
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// Código de un solo uso entre el «Permitir» y el canje por el token.
+///
+/// Vive unos minutos. Se guarda su huella, no el código: quien lea la base no
+/// puede canjear nada.
+model McpAuthCode {
+  id String @id @default(cuid())
+
+  codeHash String @unique
+
+  clientId String
+  client   McpClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  redirectUri   String
+  /// Reto PKCE (S256). Sin el verificador que lo produjo, el código no vale.
+  codeChallenge String
+  level         McpConnectionLevel
+  /// Para qué servidor se pidió (RFC 8707).
+  resource      String             @default("")
+
+  expiresAt    DateTime
+  usedAt       DateTime?
+  /// La conexión que salió de canjearlo. Si el código reaparece, alguien lo
+  /// copió por el camino y esa conexión se revoca.
+  connectionId String?
+
+  createdAt DateTime @default(now())
+
+  @@index([clientId])
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Una conexión de Claude con Konnect, a nombre de una persona del equipo.
+///
+/// Actúa con el rol que esa persona tenga en cada momento, no con el que tenía
+/// al conectar: si le quitan un permiso o desactivan su cuenta, la conexión lo
+/// pierde en la siguiente llamada.
+model McpConnection {
+  id String @id
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  kind  McpConnectionKind
+  level McpConnectionLevel
+  /// «Claude», o el nombre que la persona le puso a su llave.
+  name  String
+
+  /// Solo en las de OAuth. Si el cliente se borra, la conexión no sirve.
+  clientId String?
+  client   McpClient? @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  tokens McpToken[]
+
+  lastUsedAt DateTime?
+  /// Revocada: sus tokens dejan de valer aunque no hayan caducado.
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@index([clientId])
+  @@index([createdAt])
+}
+
+/// Token de una conexión. Se guarda la huella SHA-256, nunca el token.
+///
+/// Van aparte de la conexión porque una misma conexión tiene varios vivos a la
+/// vez: el de acceso dura una hora y se renueva con el de refresco, que rota en
+/// cada uso.
+model McpToken {
+  id String @id @default(cuid())
+
+  connectionId String
+  connection   McpConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  kind  McpTokenKind
+  hash  String       @unique
+  /// Los últimos cuatro, para reconocer una llave en la lista.
+  last4 String       @default("")
+
+  /// Null en las llaves personales: valen hasta que se revocan.
+  expiresAt  DateTime?
+  /// Un refresco ya canjeado. Si vuelve a presentarse pasado el margen, se
+  /// toma por robado y se revoca la conexión entera.
+  replacedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([connectionId])
+  @@index([expiresAt])
 }

@@ -2,6 +2,7 @@ import {
   History,
   NotebookPen,
   Building2,
+  Cable,
   FileText,
   FolderKanban,
   House,
@@ -31,4 +32,5 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/mensajes", label: "Mensajes", icon: Mail, permission: "ver_mensajes" },
   { href: "/finanzas", label: "Finanzas", icon: Wallet, permission: "ver_finanzas" },
   { href: "/bitacora", label: "Bitácora", icon: History, permission: "ver_bitacora" },
+  { href: "/conexiones", label: "Conexiones", icon: Cable, permission: "ver_conexiones" },
 ];

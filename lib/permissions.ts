@@ -117,6 +117,13 @@ export const PERMISSIONS = [
     href: "/bitacora",
   },
   {
+    id: "ver_conexiones",
+    label: "Conexiones",
+    description: "Conectar Claude para consultar y manejar Konnect desde ahí, con los permisos de este rol",
+    group: "Páginas",
+    href: "/conexiones",
+  },
+  {
     id: "asignar_campanas",
     label: "Asignar campañas",
     description: "Nombrar responsable y encargados de cada campaña",
@@ -233,6 +240,7 @@ const ROUTE_PERMISSION: { prefix: string; permission: PermissionId }[] = [
   { prefix: "/finanzas", permission: "ver_finanzas" },
   { prefix: "/sesiones", permission: "ver_sesiones" },
   { prefix: "/notas", permission: "ver_notas" },
+  { prefix: "/conexiones", permission: "ver_conexiones" },
   { prefix: "/configuracion", permission: "gestionar_ajustes" },
 ];
 

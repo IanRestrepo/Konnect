@@ -24,6 +24,16 @@ const PORTAL = ["/portal", "/api/portal"];
  */
 const PROPIAS = ["/api/blob/subir", "/api/avisos/recordar"];
 
+/**
+ * Lo que usa Claude para conectarse. No trae cookie: se identifica con un token
+ * propio que valida cada ruta. El registro, el canje y los documentos de
+ * descubrimiento tienen que responder antes de que exista ese token.
+ *
+ * La pantalla de consentimiento (`/oauth/autorizar`) no está aquí a propósito:
+ * esa sí exige la sesión de quien autoriza.
+ */
+const CONEXION = ["/api/mcp", "/api/oauth/registrar", "/api/oauth/token", "/api/oauth/revocar"];
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -39,6 +49,10 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  if (CONEXION.includes(pathname) || pathname.startsWith("/.well-known/")) {
+    return NextResponse.next();
+  }
+
   const session = await readToken(request.cookies.get(SESSION_COOKIE)?.value);
 
   if (!session) {
@@ -47,8 +61,12 @@ export async function middleware(request: NextRequest) {
       return NextResponse.json({ error: "Sesión no válida." }, { status: 401 });
     }
     const url = request.nextUrl.clone();
+    // El destino lleva sus parámetros: al autorizar una conexión, la petición
+    // entera viaja en ellos y se perdía al pasar por el login.
+    const destino = `${pathname}${request.nextUrl.search}`;
     url.pathname = "/entrar";
-    url.searchParams.set("destino", pathname);
+    url.search = "";
+    url.searchParams.set("destino", destino);
     return NextResponse.redirect(url);
   }
 
