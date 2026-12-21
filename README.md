@@ -26,6 +26,7 @@ Copia `.env.example` a `.env.local`:
 | `YOUTUBE_API_KEY` | YouTube Data API v3. Sin ella, los buscadores de canal y video responden en modo demo. |
 | `SENSITIVE_ACCESS_CODE` | Código que pide la app antes de revelar datos bancarios. |
 | `ENCRYPTION_KEY` | 32 bytes en base64 para cifrar los datos bancarios en reposo. |
+| `KONNECT_URL` | Opcional. Dirección pública de Konnect (`https://…`, sin barra final). Solo hace falta si hay delante un proxy que no pasa el dominio original: las conexiones con Claude tienen que anunciar la dirección exacta que la persona pega. |
 
 Generar la clave de cifrado:
 
@@ -84,6 +85,36 @@ margen.
 Apariencia (modo claro/oscuro/sistema, 10 acentos, 3 estilos de navegación, densidad),
 seguridad del código de acceso, integraciones y datos de la agencia. El mismo panel está
 en el menú **Opciones** de la barra lateral.
+
+### Conexiones (`/conexiones`)
+Enlaza Claude con Konnect por MCP para consultar y manejar la agencia conversando. Cada
+persona conecta con su propia cuenta y Claude actúa con los permisos de su rol, ni uno más.
+
+- **Dirección del servidor:** `https://<tu-konnect>/api/mcp`. La página la enseña lista
+  para copiar, con los pasos para Claude (web, escritorio, móvil) y para Claude Code.
+- **Dos formas de entrar:** la pantalla de permiso (OAuth, con registro automático del
+  cliente y PKCE), que es la que usa Claude, y las **llaves personales**, para donde no
+  hay navegador. Una llave se enseña una sola vez; en la base solo queda su huella.
+- **Dos niveles:** *acceso completo* o *solo lectura*. Se elige al conectar.
+- **Permiso `ver_conexiones`:** quien no lo tiene no puede conectar, y si se le quita, sus
+  conexiones dejan de responder en la siguiente llamada. Administración lo trae; a los
+  demás roles hay que dárselo en Configuración → Roles. Apagar el módulo desde el panel
+  de desarrollador corta todas las conexiones a la vez.
+- **Bitácora:** lo que se cambia desde Claude queda a nombre de la persona con la marca
+  «vía Claude».
+
+Claude se conecta desde internet: necesita la dirección pública con https. En `localhost`
+solo funciona Claude Code, desde el mismo equipo.
+
+Fuera del alcance de Claude, a propósito: datos bancarios y personales de los creadores,
+usuarios y roles, llaves de API, códigos del portal y subida de archivos.
+
+Las herramientas viven en `lib/mcp/herramientas/`, un archivo por módulo. Las que
+consultan leen de `lib/data` y `lib/store`; las que cambian algo ejecutan la misma ruta
+de API que usa la pantalla (`llamarRuta`), así heredan su validación, sus permisos y su
+apunte en la bitácora. Las tablas nuevas (`McpClient`, `McpAuthCode`, `McpConnection`,
+`McpToken`) se crean con `prisma db push` en local y con
+`scripts/crear-tablas-conexiones.sql` en el despliegue de producción.
 
 ---
 

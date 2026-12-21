@@ -35,7 +35,10 @@ export function LoginForm() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "No pudimos iniciar sesión.");
 
-      router.replace(destino.startsWith("/") ? destino : "/");
+      // Solo rutas propias: «//otro.sitio» también empieza por barra y el
+      // navegador lo lee como otro dominio.
+      const propia = destino.startsWith("/") && !destino.startsWith("//") && !destino.includes("\\");
+      router.replace(propia ? destino : "/");
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error inesperado");

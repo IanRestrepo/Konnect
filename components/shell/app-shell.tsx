@@ -14,9 +14,10 @@ const FULL_BLEED = ["/mensajes"];
 
 /**
  * Rutas sin marco de aplicación: se dibujan solas. El portal va aquí aunque
- * quien lo abra tenga sesión de agencia: es la vista de gente de fuera.
+ * quien lo abra tenga sesión de agencia: es la vista de gente de fuera. La
+ * autorización de una conexión también: es una decisión, no una página más.
  */
-const BARE = ["/entrar", "/portal"];
+const BARE = ["/entrar", "/portal", "/oauth"];
 
 export function AppShell({
   children,

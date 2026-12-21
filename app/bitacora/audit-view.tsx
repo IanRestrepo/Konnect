@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
-import { auditLabel } from "@/lib/audit";
+import { VIA_CLAUDE, auditLabel } from "@/lib/audit";
 import type { AuditEntry } from "@/lib/types";
 
 /** A qué apunta cada movimiento, y con qué tono se pinta. */
@@ -18,9 +18,10 @@ const ENTIDAD: Record<string, { label: string; tone: "neutral" | "accent" | "ok"
   creator: { label: "Creador", tone: "warn", href: (id) => `/creadores/${id}` },
   session: { label: "Sesión", tone: "ok", href: (id) => `/sesiones/${id}` },
   deliverable: { label: "Entregable", tone: "neutral" },
+  connection: { label: "Conexión", tone: "neutral", href: () => "/conexiones" },
 };
 
-type Filtro = "todo" | "campaign" | "deliverable" | "creator" | "session";
+type Filtro = "todo" | "campaign" | "deliverable" | "creator" | "session" | "connection";
 
 /**
  * Bitácora: quién hizo qué y cuándo.
@@ -47,6 +48,7 @@ export function AuditView({
       { id: "deliverable" as const, label: "Pagos", count: cuenta("deliverable") },
       { id: "creator" as const, label: "Creadores", count: cuenta("creator") },
       { id: "session" as const, label: "Sesiones", count: cuenta("session") },
+      { id: "connection" as const, label: "Conexiones", count: cuenta("connection") },
     ];
   }, [entradas]);
 
@@ -120,6 +122,13 @@ export function AuditView({
                         <div className="min-w-0 flex-1">
                           <p className="text-[13px]">
                             <span className="font-medium">{nombre}</span>{" "}
+                            {e.actorName.endsWith(VIA_CLAUDE) && (
+                              <>
+                                <Badge tone="accent" plain>
+                                  vía Claude
+                                </Badge>{" "}
+                              </>
+                            )}
                             <span className="text-[var(--text-muted)]">
                               {auditLabel(e.action).toLowerCase()}
                             </span>
